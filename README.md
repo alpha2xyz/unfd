@@ -64,7 +64,7 @@ Prefer Terminal? After step 2, `xattr -dr com.apple.quarantine /Applications/unf
 Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen). No outside packages.
 
 1. `xcodegen generate`
-2. `xcodebuild -scheme unfd -configuration Release -derivedDataPath build build`
+2. `xcodebuild -scheme unfd -configuration Release -derivedDataPath build.noindex build`
 3. The app is at `build/Build/Products/Release/unfd.app`.
 
 ## License
