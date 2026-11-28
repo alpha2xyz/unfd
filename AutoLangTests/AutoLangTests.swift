@@ -434,3 +434,117 @@ struct AutoFixTests {
 }
 
 private final class BundleToken {}
+
+struct FixTailTests {
+    let converter = LayoutConverter()!
+
+    /// Known words as a closure, like the app's lists (lowercase).
+    func known(arabic: Set<String>, english: Set<String>) -> (String, Lang) -> Bool? {
+        { word, lang in (lang == .ar ? arabic : english).contains(word) }
+    }
+
+    @Test func punctuationKeyInsideTheRun() {
+        let r = converter.fixTail("lh ;dt")
+        #expect(r.text == "ما كيف")
+        #expect(r.lang == .ar)
+        #expect(r.fixedWords == ["ما", "كيف"])
+    }
+    @Test func wholeLineStaysSpaced() { #expect(converter.fixTail("hgsghl ugd;l").text == "السلام عليكم") }
+    @Test func trailingPunctuationKeyIsConverted() { #expect(converter.fixTail("lh;").text == "ماك") }
+    @Test func correctArabicPrefixIsKept() {
+        let r = converter.fixTail("مرحبا lh ;dt")
+        #expect(r.text == "مرحبا ما كيف")
+        #expect(r.fixedWords == ["ما", "كيف"])
+    }
+    @Test func englishPrefixStopsAtKnownWord() {
+        let lists = known(arabic: ["ما", "كيف"], english: ["i", "want", "to", "say"])
+        let r = converter.fixTail("I want to say lh ;dt", isKnown: lists)
+        #expect(r.text == "I want to say ما كيف")
+        #expect(r.fixedWords == ["ما", "كيف"])
+    }
+    @Test func withoutListsTheWholeLatinRunIsFixed() {
+        #expect(converter.fixTail("lh lh").text == "ما ما")
+    }
+    @Test func lastWordIsAlwaysFixedEvenIfKnown() {
+        let lists = known(arabic: [], english: ["say"])
+        #expect(converter.fixTail("say", isKnown: lists).text != "say")
+    }
+    @Test func arabicTypedEnglishLine() {
+        let r = converter.fixTail("اثممخ صخقمي")
+        #expect(r.text == "hello world")
+        #expect(r.lang == .en)
+    }
+    @Test func arabicTypedEnglishKeepsEnglishPrefix() {
+        #expect(converter.fixTail("hello اثممخ").text == "hello hello")
+    }
+    @Test func trailingSpaceStays() { #expect(converter.fixTail("lh ").text == "ما ") }
+    @Test func nothingToFixChangesNothing() {
+        let r = converter.fixTail("123")
+        #expect(r.text == "123")
+        #expect(r.fixedWords.isEmpty)
+    }
+}
+
+struct PersonalWordsTests {
+    static let converter = LayoutConverter()!
+    var detectorLists: WordLists {
+        WordLists(arabic: WordLists.parse("لا\nمن\nفي"), english: WordLists.parse("you\nthe\nhello"))
+    }
+    func fix(_ typed: String, personal: PersonalWords) -> AutoFixDetector.Fix? {
+        let converted = Self.converter.convert(typed, to: .ar)
+        let detector = AutoFixDetector(words: detectorLists, personal: personal, spelledArabic: { _ in false }, spelledEnglish: { _ in false })
+        return detector.check(typed: typed, converted: converted, context: .init())
+    }
+
+    @Test func personalArabicWordIsFixedOnlyOnceLearned() {
+        let word = "ابغى"   // a Saudi word; its English keys are not "hfyn" on this layout (that spells ابغر)
+        let typed = Self.converter.convert(word, to: .en)
+        #expect(Self.converter.convert(typed, to: .ar) == word)
+        #expect(fix(typed, personal: .init()) == nil)
+        var personal = PersonalWords()
+        personal.learn("ابغى،", as: .ar)
+        #expect(fix(typed, personal: personal) == .init(text: word, lang: .ar))
+    }
+    @Test func skippedWordIsNeverFixed() {
+        var personal = PersonalWords()
+        personal.learn("ابغى", as: .ar)
+        personal.skipForever("hfyn")
+        #expect(fix("hfyn", personal: personal) == nil)
+    }
+    @Test func normalizingTrimsAndNeedsTwoLetters() {
+        var personal = PersonalWords()
+        personal.learn("Hello,", as: .en)
+        personal.learn("a", as: .en)
+        personal.learn("...", as: .ar)
+        #expect(personal.en == ["hello"])
+        #expect(personal.ar.isEmpty)
+        #expect(personal.count == 1)
+    }
+    @Test func codableRoundTripAndClear() throws {
+        var personal = PersonalWords()
+        personal.learn("ابغى", as: .ar)
+        personal.skipForever("xyz")
+        let back = try JSONDecoder().decode(PersonalWords.self, from: JSONEncoder().encode(personal))
+        #expect(back == personal)
+        personal.clear()
+        #expect(personal == PersonalWords())
+    }
+}
+
+struct UsageLogTests {
+    @Test func lineHasOnlyTheDeclaredFields() throws {
+        let event = UsageLog.Event(t: "2026-11-28T10:00:00Z", kind: .hotkeyFix, app: "com.apple.Notes", field: "AXTextArea|",
+                                   picked: .ar, chosen: .en, reason: "fix", words: 2)
+        let line = try #require(UsageLog.encode(event))
+        let object = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(Set(object.keys) == ["t", "kind", "app", "field", "picked", "chosen", "reason", "words"])
+        #expect(object["kind"] as? String == "hotkeyFix")
+        #expect(!line.contains("\n"))
+    }
+    @Test func emptyOptionalsAreLeftOut() throws {
+        let event = UsageLog.Event(t: "x", kind: .spotlight, app: "a", field: "f")
+        let line = try #require(UsageLog.encode(event))
+        let object = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(Set(object.keys) == ["t", "kind", "app", "field"])
+    }
+}

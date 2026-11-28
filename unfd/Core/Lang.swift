@@ -26,6 +26,22 @@ nonisolated enum Reason: Sendable, Equatable {
     case undoFix
     case device
 
+    /// Stable name for the usage log.
+    var logName: String {
+        switch self {
+        case .linkField: "linkField"
+        case .systemField: "systemField"
+        case .memory: "memory"
+        case .learned: "learned"
+        case .text(let lang): "text_\(lang.rawValue)"
+        case .fix: "fix"
+        case .slash: "slash"
+        case .autoFix: "autoFix"
+        case .undoFix: "undoFix"
+        case .device: "device"
+        }
+    }
+
     var arabic: String {
         switch self {
         case .linkField: "خانة رابط أو عنوان"
@@ -52,6 +68,7 @@ nonisolated struct Rules: Sendable, Equatable {
     var slashCommands = true
     var learn = true
     var autoFix = false
+    var usageLog = false
 }
 
 /// One place for the precedence: link field > system field (Spotlight, System Settings) > the field's own text

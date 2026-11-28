@@ -28,6 +28,7 @@ final class AppModel {
     private(set) var launchAtLogin = SMAppService.mainApp.status == .enabled
     private(set) var memory: [String: Lang] = [:]
     private(set) var learner = Learner()
+    private(set) var personal = PersonalWords.load()
 
     @ObservationIgnored private let defaults = UserDefaults.standard
     @ObservationIgnored private let watcher = FocusWatcher()
@@ -50,6 +51,8 @@ final class AppModel {
     @ObservationIgnored private var keyMonitor: Any?
     @ObservationIgnored private let autoFixer = AutoFixer()
     @ObservationIgnored private var autoFixAllowed = false
+    @ObservationIgnored private var lastField: FieldInfo?
+    @ObservationIgnored private var lastWasSpotlight = false
 
     init() {
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true
@@ -59,7 +62,8 @@ final class AppModel {
                       chatMemory: defaults.object(forKey: "rule.memory") as? Bool ?? true,
                       slashCommands: defaults.object(forKey: "rule.slash") as? Bool ?? true,
                       learn: defaults.object(forKey: "rule.learn") as? Bool ?? true,
-                      autoFix: defaults.object(forKey: "rule.autofix") as? Bool ?? false)
+                      autoFix: defaults.object(forKey: "rule.autofix") as? Bool ?? false,
+                      usageLog: defaults.object(forKey: "rule.usageLog") as? Bool ?? false)
         westernDigits = defaults.object(forKey: "westernDigits") as? Bool ?? true
         showIndicator = defaults.object(forKey: "showIndicator") as? Bool ?? false   // macOS shows its own tag after a switch; ours is a backup
         if let data = defaults.data(forKey: "memory"), let saved = try? JSONDecoder().decode([String: Lang].self, from: data) {
@@ -77,23 +81,39 @@ final class AppModel {
             undoneFixesToday = defaults.integer(forKey: "autofix.undone")
         }
         if rules.autoFix { autoFixer.load() }
+        autoFixer.personal = personal
         autoFixer.onFixed = { [weak self] lang in
             guard let self else { return }
-            switchTo(lang, reason: .autoFix)
+            switchTo(lang, reason: .autoFix, log: nil)
+            log(.autoFix, chosen: lang, reason: .autoFix, words: 1)
             manualPlace = lastPlace   // the fixed language holds for this place, like the fix button
             bumpDay(); autoFixesToday += 1; save()
         }
-        autoFixer.onUndone = { [weak self] lang in
+        autoFixer.onUndone = { [weak self] lang, typed in
             guard let self else { return }
-            switchTo(lang, reason: .undoFix)
+            switchTo(lang, reason: .undoFix, log: nil)
+            log(.autoFixUndo, chosen: lang, reason: .undoFix, words: 1)
+            if rules.learn { personal.skipForever(typed); personalChanged() }   // permanent, not only this session
             manualPlace = lastPlace
             bumpDay(); undoneFixesToday += 1; save()
         }
 
         watcher.onFocusChange = { [weak self] element, app in self?.focusChanged(element, app) }
-        hotKey.onFix = { [weak self] lang in
+        hotKey.isKnown = { [weak self] word, lang in
+            guard let self, let lists = autoFixer.lists else { return nil }
+            return (lang == .ar ? lists.arabic[word] : lists.english[word]) != nil || personal.knows(word, in: lang)
+        }
+        hotKey.onFix = { [weak self] lang, words in
             guard let self else { return }
-            switchTo(lang, reason: .fix)
+            switchTo(lang, reason: .fix, log: nil)
+            if !words.isEmpty {
+                log(.hotkeyFix, chosen: lang, reason: .fix, words: words.count)
+                if rules.learn {
+                    for word in words { personal.learn(word, as: lang) }
+                    personalChanged()
+                }
+            }
+            autoFixer.cursorMoved()   // the text changed under the word being typed
             manualPlace = lastPlace   // the fixed language holds for this place, like a manual press
         }
         hotKey.register()
@@ -165,6 +185,16 @@ final class AppModel {
         save()
     }
 
+    func clearPersonal() {
+        personal.clear()
+        personalChanged()
+    }
+
+    private func personalChanged() {
+        autoFixer.personal = personal
+        personal.save()
+    }
+
     func setLaunchAtLogin(_ on: Bool) {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
@@ -200,6 +230,7 @@ final class AppModel {
                     self?.focusIsTextEntry = false
                     self?.slash.reset()
                     self?.autoFixAllowed = false
+                    self?.lastWasSpotlight = false
                     self?.autoFixer.fieldChanged()
                 }
                 return
@@ -231,6 +262,10 @@ final class AppModel {
 
     private func apply(_ context: FieldContext, detected: Lang?, fieldText: Lang?, appName: String, element: ElementBox) {
         focusIsTextEntry = true
+        lastField = context.field
+        let isSpotlight = FieldInfo.spotlightApps.contains(context.field.bundleID)
+        if isSpotlight, !lastWasSpotlight { log(.spotlight) }
+        lastWasSpotlight = isSpotlight
         let isLink = context.field.isLinkField
         let isSystem = context.field.isSystemField
         lastChatKey = !isLink && !isSystem && context.isChat ? context.chatKey : nil   // memory is for WhatsApp chats only
@@ -257,10 +292,12 @@ final class AppModel {
         switchTo(lang, reason: reason)
     }
 
-    private func switchTo(_ lang: Lang, reason: Reason) {
+    /// `log` is the usage-log kind for this switch; nil when the caller logs its own event.
+    private func switchTo(_ lang: Lang, reason: Reason, log kind: UsageLog.Kind? = .autoSwitch) {
         nowLang = lang
         nowReason = reason
         let before = InputSources.currentLang()
+        if let kind, before != lang { log(kind, picked: lang, chosen: lang, reason: reason) }
         lastSwitchByApp = Date()
         lastSelectedByApp = lang
         guard InputSources.select(lang, westernDigits: westernDigits) else { return }
@@ -270,7 +307,9 @@ final class AppModel {
 
     /// Slash commands: English after a "/" at a word start, the earlier language back on Space, Return, Tab or Escape.
     private func keyPressed(_ event: NSEvent) {
-        guard enabled, focusIsTextEntry, !AutoFixer.isOwn(event) else { return }
+        guard enabled, !AutoFixer.isOwn(event) else { return }
+        hotKey.noteInput(event)
+        guard focusIsTextEntry else { return }
         if rules.autoFix, !slash.isActive {
             autoFixer.keyPressed(event, allowed: autoFixAllowed, fieldLang: nowLang)
         }
@@ -298,10 +337,10 @@ final class AppModel {
         case .toEnglish?:
             autoFixer.cursorMoved()   // the "/" is not part of a word
             beforeSlash = (nowLang, nowReason)
-            if currentLang != .en { switchTo(.en, reason: .slash) }
+            if currentLang != .en { switchTo(.en, reason: .slash, log: .slash) }
         case .restore(let lang)?:
             // Only undo our own switch: if he changed the language during the command, leave his choice.
-            if lang != .en, currentLang == .en { switchTo(lang, reason: .slash) }
+            if lang != .en, currentLang == .en { switchTo(lang, reason: .slash, log: .slash) }
             (nowLang, nowReason) = beforeSlash
         case nil:
             break
@@ -341,6 +380,7 @@ final class AppModel {
     private func finishPress(_ kind: PressKind, lang: Lang, place: String?, chatKey: String?, learnKey: String?) {
         guard place == lastPlace else { return }   // he moved on while the field was read
         bumpDay()
+        log(kind == .correction ? .correction : .midText, picked: nowLang, chosen: lang)
         switch kind {
         case .correction:
             correctionsToday += 1
@@ -350,6 +390,14 @@ final class AppModel {
             midTextToday += 1
         }
         save()
+    }
+
+    /// One usage-log line (only when his switch is on). Languages, IDs and counts, never text.
+    private func log(_ kind: UsageLog.Kind, picked: Lang? = nil, chosen: Lang? = nil, reason: Reason? = nil, words: Int? = nil) {
+        guard rules.usageLog else { return }
+        let field = lastField.map { "\($0.role)|\($0.subrole)" } ?? ""
+        UsageLog.record(kind, app: lastField?.bundleID ?? "", field: field, picked: picked, chosen: chosen,
+                        reason: reason?.logName, words: words)
     }
 
     // MARK: Saving
@@ -368,6 +416,7 @@ final class AppModel {
         defaults.set(rules.slashCommands, forKey: "rule.slash")
         defaults.set(rules.learn, forKey: "rule.learn")
         defaults.set(rules.autoFix, forKey: "rule.autofix")
+        defaults.set(rules.usageLog, forKey: "rule.usageLog")
         defaults.set(westernDigits, forKey: "westernDigits")
         defaults.set(showIndicator, forKey: "showIndicator")
         defaults.set(try? JSONEncoder().encode(memory), forKey: "memory")
