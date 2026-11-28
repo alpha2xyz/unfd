@@ -285,12 +285,18 @@ final class AppModel {
                                                   fieldText: fieldText,
                                                   remembered: context.isChat ? memory[context.chatKey] : nil,
                                                   learned: lastLearnKey.flatMap { learner.learned(for: $0) },
-                                                  detected: detected, rules: rules) else {
+                                                  detected: detected,
+                                                  lastInChatApp: context.readsMessages ? lastChatAppLang[context.field.bundleID] : nil,
+                                                  rules: rules) else {
             nowLang = nil; nowReason = nil
             return
         }
+        if context.readsMessages, case .text = reason { lastChatAppLang[context.field.bundleID] = lang }
         switchTo(lang, reason: reason)
     }
+
+    /// Per chat app (WhatsApp, Claude): the language he last wrote there, in memory only.
+    private var lastChatAppLang: [String: Lang] = [:]
 
     /// `log` is the usage-log kind for this switch; nil when the caller logs its own event.
     private func switchTo(_ lang: Lang, reason: Reason, log kind: UsageLog.Kind? = .autoSwitch) {
@@ -388,6 +394,7 @@ final class AppModel {
             if rules.learn, let learnKey { learner.record(lang, for: learnKey) }
         case .midText:
             midTextToday += 1
+            if lastLearnKey == nil, let id = lastField?.bundleID, id == ContextReader.claudeApp { lastChatAppLang[id] = lang }
         }
         save()
     }

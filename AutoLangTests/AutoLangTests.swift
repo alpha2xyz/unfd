@@ -469,6 +469,21 @@ struct FixTailTests {
         let lists = known(arabic: [], english: ["say"])
         #expect(converter.fixTail("say", isKnown: lists).text != "say")
     }
+    @Test func autoCapitalisedFirstLetterIsLowered() {
+        #expect(converter.fixTail("Lh ;dt").text == "ما كيف")
+    }
+    @Test func wrongWordBeforeCorrectArabicIsFixedWithLists() {
+        let lists = known(arabic: ["قبلكم", "من", "يومين"], english: [])
+        #expect(converter.fixTail("Rfg;l من يومين", isKnown: lists).text == "قبلكم من يومين")
+    }
+    @Test func unknownWrongWordsFollowTheLineLanguage() {
+        let lists = known(arabic: ["ما", "كيف"], english: [])
+        #expect(converter.fixTail("Ug;l lh ;dt", isKnown: lists).text == "علكم ما كيف")
+    }
+    @Test func realEnglishTermInArabicLineStays() {
+        let lists = known(arabic: ["ما", "كيف"], english: ["otp"])
+        #expect(converter.fixTail("lh otp ;dt", isKnown: lists).text == "ما otp كيف")
+    }
     @Test func arabicTypedEnglishLine() {
         let r = converter.fixTail("اثممخ صخقمي")
         #expect(r.text == "hello world")
@@ -546,5 +561,17 @@ struct UsageLogTests {
         let line = try #require(UsageLog.encode(event))
         let object = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
         #expect(Set(object.keys) == ["t", "kind", "app", "field"])
+    }
+}
+
+@Suite struct ChatAppFallbackTests {
+    @Test func emptyClaudeChatKeepsLastLanguage() {
+        let r = Decider.decide(isLinkField: false, isChat: true, systemLang: .en, remembered: nil, detected: nil,
+                               lastInChatApp: .ar, rules: Rules())
+        #expect(r?.0 == .ar)
+    }
+    @Test func noHistoryFallsBackToDevice() {
+        let r = Decider.decide(isLinkField: false, isChat: true, systemLang: .en, remembered: nil, detected: nil, rules: Rules())
+        #expect(r?.1 == .device)
     }
 }

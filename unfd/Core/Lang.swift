@@ -77,7 +77,7 @@ nonisolated struct Rules: Sendable, Equatable {
 nonisolated enum Decider {
     static func decide(isLinkField: Bool, isSystemField: Bool = false, isChat: Bool = false, systemLang: Lang = .en,
                        fieldText: Lang? = nil, remembered: Lang?, learned: Lang? = nil, detected: Lang?,
-                       rules: Rules) -> (Lang, Reason)? {
+                       lastInChatApp: Lang? = nil, rules: Rules) -> (Lang, Reason)? {
         if rules.linkFields, isLinkField { return (.en, .linkField) }
         if isLinkField { return nil }
         if rules.systemFields, isSystemField { return (systemLang, .systemField) }
@@ -85,6 +85,8 @@ nonisolated enum Decider {
         if rules.chatMemory, let remembered { return (remembered, .memory) }
         if rules.learn, let learned { return (learned, .learned) }
         if isChat, rules.textDecides, let detected { return (detected, .text(detected)) }
+        // A chat app whose messages cannot be read (empty new chat, after sending): keep the language he last wrote there.
+        if isChat, rules.textDecides, let lastInChatApp { return (lastInChatApp, .text(lastInChatApp)) }
         return (systemLang, .device)
     }
 }

@@ -87,9 +87,15 @@ final class FixHotKey {
                 Self.press(UInt16(kVK_RightArrow), flags: [])   // the reselected text is not ours any more: leave it alone
                 Self.restore(saved, to: pasteboard); return
             } else if hasSelection {
-                let result = converter.fix(text)
-                (output, lang) = (result.text, result.lang)
-                words = result.text.split(whereSeparator: \.isWhitespace).map(String.init)
+                // A selection (⌘A) is fixed word by word when the lists know the words, else converted whole.
+                let perWord = converter.fixTail(text, isKnown: self.isKnown)
+                if !perWord.fixedWords.isEmpty, self.isKnown("a", .en) != nil {
+                    (output, lang, words) = (perWord.text, perWord.lang, perWord.fixedWords)
+                } else {
+                    let result = converter.fix(text)
+                    (output, lang) = (result.text, result.lang)
+                    words = result.text.split(whereSeparator: \.isWhitespace).map(String.init)
+                }
             } else {
                 let result = converter.fixTail(text, isKnown: self.isKnown)
                 (output, lang, words) = (result.text, result.lang, result.fixedWords)

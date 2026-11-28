@@ -46,6 +46,30 @@ nonisolated struct LayoutConverter: Sendable {
             if let last = tokens.last, last.space == ch.isWhitespace { tokens[tokens.count - 1].text.append(ch) }
             else { tokens.append((String(ch), ch.isWhitespace)) }
         }
+        // Whole line, word by word, when the word lists are loaded. Words that are clearly wrong (not a word in
+        // what they show, a word in the other layout) set the line's language; then every word in the other script
+        // is converted too, unless it is a real word there whose conversion is not (an English term like "otp").
+        // "Rfg;l من يومين" → «قبلكم من يومين»; "Ug;l lh ;dt" → «علكم ما كيف».
+        func stemOf(_ t: String, _ l: Lang) -> String { let s = AutoFixDetector.trimmed(t) ?? t; return l == .en ? s.lowercased() : s }
+        var intent: Lang?
+        for token in tokens where !token.space {
+            guard let s = token.text.lazy.compactMap(scriptOf).first else { continue }
+            let other: Lang = s == .en ? .ar : .en
+            if isKnown(stemOf(token.text, s), s) != true, isKnown(stemOf(toArabicAware(token.text, to: other), other), other) == true {
+                intent = other
+            }
+        }
+        if let intent {
+            var fixed: [String] = []
+            let line = tokens.map { token -> String in
+                guard !token.space, let s = token.text.lazy.compactMap(scriptOf).first, s != intent else { return token.text }
+                let converted = toArabicAware(token.text, to: intent)
+                if isKnown(stemOf(token.text, s), s) == true, isKnown(stemOf(converted, intent), intent) != true { return token.text }
+                fixed.append(converted)
+                return converted
+            }
+            return (line.joined(), intent, fixed)
+        }
         guard let lastIndex = tokens.lastIndex(where: { !$0.space }), let source = line.reversed().lazy.compactMap(scriptOf).first else {
             return (line, .ar, [])
         }
@@ -62,7 +86,7 @@ nonisolated struct LayoutConverter: Sendable {
                 let stem = AutoFixDetector.trimmed(token.text) ?? token.text
                 let typed = source == .en ? stem.lowercased() : stem
                 if isKnown(typed, source) == true {
-                    let converted = convert(typed, using: map)
+                    let converted = toArabicAware(typed, to: target)
                     if isKnown(source == .en ? converted : converted.lowercased(), target) != true { break }
                 }
             }
@@ -72,9 +96,21 @@ nonisolated struct LayoutConverter: Sendable {
         let prefix = tokens[..<start].map(\.text).joined()
         let tail = tokens[start...lastIndex].map(\.text).joined()
         let suffix = tokens[(lastIndex + 1)...].map(\.text).joined()
-        let converted = convert(tail, using: map)
+        let converted = toArabicAware(tail, to: target)
         let words = converted == tail ? [] : converted.split(whereSeparator: \.isWhitespace).map(String.init)
         return (prefix + converted + suffix, target, words)
+    }
+
+    /// Apps capitalise the first letter of a line ("lh" → "Lh"); a capital whose shifted Arabic key is not a letter
+    /// (L → ٬) was meant lowercase. Capitals that type Arabic letters (H → أ) stay.
+    func toArabicAware(_ text: String, to lang: Lang) -> String {
+        guard lang == .ar else { return convert(text, using: toEnglish) }
+        let cleaned = String(text.map { ch -> Character in
+            guard ch.isUppercase, let shifted = toArabic[String(ch)],
+                  ScriptDetector.letterCounts(shifted).arabic == 0 else { return ch }
+            return Character(ch.lowercased())
+        })
+        return convert(cleaned, using: toArabic)
     }
 
     func convert(_ text: String, to lang: Lang) -> String {
