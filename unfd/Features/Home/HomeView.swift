@@ -72,6 +72,15 @@ struct HomeView: View {
                 Spacer()
                 Button("مسح") { model.clearLearned() }.controlSize(.small).disabled(model.learner.count == 0)
             }
+            if model.rules.learn {
+                HStack {
+                    Text("كلمات تعلّمتها: \(String(model.personal.count))").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("مسح") { model.clearPersonal() }.controlSize(.small)
+                        .disabled(model.personal.count == 0 && model.personal.skip.isEmpty)
+                }
+            }
+            row(Text("سجّل استخدامي (بدون نص) لتحسين البرنامج"), $model.rules.usageLog)
             row(Text("يشتغل مع تشغيل الجهاز"), Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
 
             Divider()

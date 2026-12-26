@@ -70,6 +70,8 @@ nonisolated struct AutoFixDetector: Sendable {
     }
 
     var words: WordLists
+    /// Words he taught by fixing them, and typed words he undid. Count as known in their language.
+    var personal = PersonalWords()
     var spelledArabic: @Sendable (String) -> Bool
     var spelledEnglish: @Sendable (String) -> Bool
     /// Only the most common English words count as "an English word was meant" (feasibility: top 30k).
@@ -77,7 +79,7 @@ nonisolated struct AutoFixDetector: Sendable {
 
     /// `typed` is what the keys showed on screen, `converted` the same keys in the other layout.
     func check(typed: String, converted: String, context: Context, skip: Set<String> = []) -> Fix? {
-        guard !skip.contains(typed) else { return nil }
+        guard !skip.contains(typed), !personal.skip.contains(typed.lowercased()) else { return nil }
         // The fixed word must be letters only; the typed one may hold ";" or "," (ك and و on the English layout).
         guard let convertedStem = Self.stem(converted), let typedStem = Self.trimmed(typed) else { return nil }
         guard let target = Self.script(of: convertedStem), Self.script(of: typedStem) == target.other else { return nil }
@@ -88,18 +90,23 @@ nonisolated struct AutoFixDetector: Sendable {
         if length == 2, !inContext { return nil }
         switch target {
         case .ar:
-            guard words.arabic[convertedStem] != nil else { return nil }
+            guard isWord(convertedStem, .ar) else { return nil }
             // Not with context: whatever is a plain English word stays (ma, im, srt).
             let english = typedStem.lowercased()
-            if !inContext, words.english[english] != nil || spelledEnglish(english) { return nil }
+            if !inContext, isWord(english, .en) || spelledEnglish(english) { return nil }
         case .en:
             let english = convertedStem.lowercased()
-            guard let rank = words.english[english], rank < englishTargetRank else { return nil }
+            guard personal.knows(english, in: .en) || words.english[english].map({ $0 < englishTargetRank }) == true else { return nil }
             // A real Arabic word stays, even a rare one (لهب, وخز): the list first, then the spell checker.
-            if words.arabic[typedStem] != nil { return nil }
+            if isWord(typedStem, .ar) { return nil }
             if !inContext, spelledArabic(typedStem) { return nil }
         }
         return Fix(text: target == .en ? converted.lowercasedIfLatin : converted, lang: target)
+    }
+
+    /// In the bundled list or in his own words.
+    private func isWord(_ word: String, _ lang: Lang) -> Bool {
+        (lang == .ar ? words.arabic[word] : words.english[word]) != nil || personal.knows(word, in: lang)
     }
 
     /// Letters only, trailing punctuation dropped ("hello," → "hello"); nil when something else is inside.

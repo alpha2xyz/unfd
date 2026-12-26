@@ -10,9 +10,12 @@ final class AutoFixer {
                                          "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "com.mitchellh.ghostty"]
 
     var onFixed: (Lang) -> Void = { _ in }
-    var onUndone: (Lang) -> Void = { _ in }
+    /// The language he was typing in, and the word he had typed (kept only as a skip, in memory and in his word file).
+    var onUndone: (Lang, String) -> Void = { _, _ in }
 
     private(set) var lists: WordLists?
+    /// His own words and skips; the app model keeps this in step with the saved file.
+    var personal = PersonalWords()
     private var buffer = WordBuffer()
     private var undo = AutoFixUndo()
     private var skip: Set<String> = []
@@ -79,7 +82,7 @@ final class AutoFixer {
         let otherID = currentLang == .ar ? InputSourceIDs.abc
             : (InputSources.target(for: .ar, westernDigits: true).flatMap { InputSourceIDs.string($0, kTISPropertyInputSourceID) } ?? InputSourceIDs.arabic123)
         guard let typed = keys.text(in: map(currentID)), let converted = keys.text(in: map(otherID)) else { return }
-        let detector = AutoFixDetector(words: lists, spelledArabic: { Self.spelled($0, "ar") }, spelledEnglish: { Self.spelled($0, "en") })
+        let detector = AutoFixDetector(words: lists, personal: personal, spelledArabic: { Self.spelled($0, "ar") }, spelledEnglish: { Self.spelled($0, "en") })
         let context = AutoFixDetector.Context(previousFixed: lastFixedLang, fieldLang: fieldLang)
         guard let fix = detector.check(typed: typed, converted: converted, context: context, skip: skip) else { return }
         // The Space has already landed (listen-only monitor): take back the word and the space, type the fixed word.
@@ -177,7 +180,7 @@ final class AutoFixer {
         skip.insert(pending.original)
         lastFixedLang = nil
         buffer.clear()
-        onUndone(pending.originalLang)
+        onUndone(pending.originalLang, pending.original)
         return true
     }
 }

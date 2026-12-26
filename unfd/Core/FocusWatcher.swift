@@ -20,6 +20,7 @@ final class FocusWatcher {
     private var spotlightObserver: AXObserver?
     private var spotlightApp: NSRunningApplication?
     private var spotlightOpen = false
+    private var spotlightRetryAfter = Date.distantPast
 
     func start() {
         guard AXIsProcessTrusted(), timer == nil else { return }
@@ -96,20 +97,38 @@ final class FocusWatcher {
         onFocusChange(element, app)
     }
 
-    /// Spotlight's search field while its panel is open. Probed live 2026-10-14 (macOS 27): the panel's process
-    /// sends AXApplicationShown when it opens and AXApplicationHidden when it closes, and keeps reporting its
-    /// text field as focused after it closes. So "open" comes only from those two events, and while it is
-    /// closed this costs one property read per check.
+    /// Spotlight's search field while its panel is open. Probed live 2026-11-28 (macOS 27.2.1): the panel's process
+    /// (`com.apple.campo`) no longer sends AXApplicationShown / AXApplicationHidden. It sends
+    /// AXFocusedUIElementChanged (many, on open and close) and AXWindowCreated on open. While open its focused element
+    /// is a text field; after Escape the focused read fails and it has no windows. So on each of those events "open"
+    /// is re-derived (a window exists and the focus is a text field); between events, while open, the one focused-element
+    /// read each check also closes it when the read fails. While closed this costs nothing per check.
     private func spotlightFocus() -> (AXUIElement, NSRunningApplication)? {
         if spotlightApp?.isTerminated ?? true {
             detachSpotlight()
+            // Retry at most every 5 s, whether the process is missing or the observer could not be made.
+            guard Date() >= spotlightRetryAfter else { return nil }
+            spotlightRetryAfter = Date().addingTimeInterval(5)
             guard let app = FieldInfo.spotlightApps.lazy
                     .compactMap({ NSRunningApplication.runningApplications(withBundleIdentifier: $0).first }).first else { return nil }
             attachSpotlight(app)
         }
-        guard spotlightOpen, let app = spotlightApp, let element = AX.focusedElement(pid: app.processIdentifier),
-              FieldInfo.textRoles.contains(AX.string(element, kAXRoleAttribute)) else { return nil }
+        guard spotlightOpen, let app = spotlightApp else { return nil }
+        guard let element = AX.focusedElement(pid: app.processIdentifier),
+              FieldInfo.textRoles.contains(AX.string(element, kAXRoleAttribute)) else {
+            spotlightOpen = false
+            return nil
+        }
         return (element, app)
+    }
+
+    /// True when the process has a window and its focused element is a text field.
+    private func spotlightIsOpen(_ app: NSRunningApplication) -> Bool {
+        let appElement = AXUIElementCreateApplication(app.processIdentifier)
+        AXUIElementSetMessagingTimeout(appElement, 0.25)
+        let windows = (AX.value(appElement, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+        guard !windows.isEmpty, let element = AX.focusedElement(pid: app.processIdentifier) else { return false }
+        return FieldInfo.textRoles.contains(AX.string(element, kAXRoleAttribute))
     }
 
     private func attachSpotlight(_ app: NSRunningApplication) {
@@ -119,20 +138,25 @@ final class FocusWatcher {
             let watcher = Unmanaged<FocusWatcher>.fromOpaque(refcon).takeUnretainedValue()
             let name = notification as String
             MainActor.assumeIsolated {
-                if name == kAXApplicationShownNotification { watcher.spotlightOpen = true }
+                guard let app = watcher.spotlightApp else { return }
                 if name == kAXApplicationHiddenNotification { watcher.spotlightOpen = false }
+                else { watcher.spotlightOpen = watcher.spotlightIsOpen(app) }
                 watcher.check(force: true)
             }
         }
-        spotlightApp = app   // remembered even if the observer fails, so the lookup is not repeated every check
         guard AXObserverCreate(app.processIdentifier, callback, &created) == .success, let created else { return }
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         let refcon = Unmanaged.passUnretained(self).toOpaque()
-        for name in [kAXApplicationShownNotification, kAXApplicationHiddenNotification] {
-            AXObserverAddNotification(created, appElement, name as CFString, refcon)
+        var added = 0
+        for name in [kAXApplicationShownNotification, kAXApplicationHiddenNotification,
+                     kAXFocusedUIElementChangedNotification, kAXWindowCreatedNotification] {
+            if AXObserverAddNotification(created, appElement, name as CFString, refcon) == .success { added += 1 }
         }
+        guard added > 0 else { return }   // spotlightApp stays nil, so the next check (5 s later) tries again
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(created), .defaultMode)
         spotlightObserver = created
+        spotlightApp = app
+        spotlightOpen = spotlightIsOpen(app)   // it may already be open when unfd starts
     }
 
     private func detachSpotlight() {
