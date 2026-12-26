@@ -24,7 +24,7 @@ The `DEVELOPER_DIR=` prefix points the build at Xcode even when the Mac's defaul
 - Generate project: `xcodegen generate`
 - Build: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -scheme unfd -configuration Debug -derivedDataPath build.noindex build`
 - Test: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -scheme unfd -derivedDataPath build.noindex test`
-- Run: `open build/Build/Products/Debug/unfd.app`
+- Run: `open build.noindex/Build/Products/Debug/unfd.app`
 
 ## Conventions
 

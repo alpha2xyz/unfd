@@ -12,7 +12,7 @@
 
 ## Main features
 
-- **Fix wrong-layout text with `⌥⇧Space`:** typed `hgsghl ugd;l` while the keyboard was on English? Press `⌥⇧Space` and it becomes «السلام عليكم» (works both ways, on the last word or the selected text). The keyboard stays in that language for the field.
+- **Fix wrong-layout text with `⌥⇧Space`:** typed `hgsghl ugd;l` while the keyboard was on English? Press `⌥⇧Space` and it becomes «السلام عليكم». It works both ways, on the selected text or, with nothing selected, on the last words of the line written in the same letters (Arabic or English). Press it again within 5 seconds to put the text back. The keyboard stays in that language for the field.
 - **Address bars and links in English:** browser address bars, email, website and password fields switch to English the moment you click them. No more «غخع» when you meant `you`.
 - **Slash commands in English:** a `/` at the start of a word (Claude and other AI apps, Slack, terminals) switches to English; Space, Return, Tab or Escape brings back the language you had before the `/`. A date like 10/2026 does not trigger it.
 
@@ -20,17 +20,23 @@
 
 - **Spotlight and System Settings follow your Mac's language.**
 - **Every other field starts in your Mac's language,** and a field you already wrote in keeps the language of its text.
-- **Learns from your corrections:** correct the language 3 times in a row in the same kind of field, and it starts there in that language by itself.
+- **Learns from your corrections:** correct the language 3 times in a row in the same kind of field, and it starts there in that language by itself. It also remembers the words you fix with `⌥⇧Space`, so it knows them next time. The panel shows how many and has a button to clear them.
 - **Memory per WhatsApp chat:** switch once by hand in a chat and it keeps that language for it.
 - **Numbers always 1234:** when it picks Arabic, it uses Apple's "Arabic – 123" layout (the same letters, with 1234567890 on the number row).
-- **Fix words as you type (off by default):** when a word you just finished was typed in the wrong layout (`hgsghl` for «السلام»), it is replaced the moment you press Space and the keyboard switches. `⌘Z` within 5 seconds puts the original back and that word is left alone for the rest of the session. Decided with bundled Arabic and English word lists, on your Mac; never in password, link or terminal fields.
+- **Fix words as you type (off by default):** when a word you just finished was typed in the wrong layout (`hgsghl` for «السلام»), it is replaced the moment you press Space and the keyboard switches. `⌘Z` within 5 seconds puts the original back and that word is left alone from then on (for the rest of the session if "Learns from your corrections" is off). Decided with bundled Arabic and English word lists, on your Mac; never in password, link or terminal fields.
+- **Usage log (off by default):** writes the time, app and field type of each switch or fix, the language and the number of words to a file on your Mac, never the text. It is there to help improve the app and is never sent anywhere.
 - **Start at login.**
 
 ## How it works
 
 - It runs in the menu bar only, with no windows. The menu bar shows **ع** or **EN**.
 - It needs one permission, **Accessibility**, to know what kind of field you are in (an address bar, a search field, a chat).
-- Everything stays on your Mac. The app makes no network connections and never saves what you type. It keeps only settings, the language per WhatsApp chat, and the learned field kinds (app, field type, language).
+- Everything stays on your Mac. The app makes no network connections.
+- It does not record what you type. What it saves, only on your Mac:
+  - your settings and daily counters;
+  - the language per WhatsApp chat, stored with the chat's name;
+  - the learned field kinds (app, field type, language);
+  - the words you fix with `⌥⇧Space` and the automatic fixes you undo (in `~/Library/Application Support/unfd/`). To stop saving them, turn off "Learns from your corrections"; to delete them, press the clear button next to the word count in the panel.
 
 ## Who it is for
 
@@ -43,7 +49,7 @@ Anyone who types both Arabic and English on a Mac and is tired of the language k
 
 ## Install
 
-1. Download `unfd-0.4.1.zip` from the [latest release](https://github.com/alpha2xyz/unfd/releases/latest) and open it.
+1. Download `unfd-0.5.1.zip` from the [latest release](https://github.com/alpha2xyz/unfd/releases/latest) and open it.
 2. Move `unfd.app` to the Applications folder.
 3. Open it. The app is not notarized by Apple, so macOS blocks the first launch. You do this once:
    - macOS 15 or later: click **Done**, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to the unfd message, then confirm.
@@ -65,7 +71,7 @@ Requirements: Xcode 26 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGe
 
 1. `xcodegen generate`
 2. `xcodebuild -scheme unfd -configuration Release -derivedDataPath build.noindex build`
-3. The app is at `build/Build/Products/Release/unfd.app`.
+3. The app is at `build.noindex/Build/Products/Release/unfd.app`.
 
 ## License
 
