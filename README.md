@@ -50,7 +50,15 @@ Anyone who types both Arabic and English on a Mac and is tired of the language k
 
 ## Install
 
-1. Download `unfd-0.5.1.zip` from the [latest release](https://github.com/alpha2xyz/unfd/releases/latest) and open it.
+The short way, for a first install and for every update: paste this line in Terminal. It downloads the latest release, puts it in Applications and opens it, and macOS does not block the first launch. Then go to step 4.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/alpha2xyz/unfd/main/install.sh | bash
+```
+
+Or by hand:
+
+1. Download `unfd-0.5.2.zip` from the [latest release](https://github.com/alpha2xyz/unfd/releases/latest) and open it.
 2. Move `unfd.app` to the Applications folder.
 3. Open it. The app is not notarized by Apple, so macOS blocks the first launch. You do this once:
    - macOS 15 or later: click **Done**, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to the unfd message, then confirm.

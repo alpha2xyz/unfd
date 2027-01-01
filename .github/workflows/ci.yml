@@ -13,6 +13,8 @@ jobs:
   build-and-test:
     name: Build and test
     runs-on: macos-26
+    permissions:
+      contents: write   # the last step publishes a release from main
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -43,7 +45,12 @@ jobs:
             -configuration Release \
             -destination 'platform=macOS' \
             -derivedDataPath build \
+            ONLY_ACTIVE_ARCH=NO ARCHS="arm64 x86_64" \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          archs=$(lipo -archs build/Build/Products/Release/unfd.app/Contents/MacOS/unfd)
+          echo "Architectures: $archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
+          codesign --verify --deep --strict build/Build/Products/Release/unfd.app
           ditto -c -k --keepParent build/Build/Products/Release/unfd.app unfd.zip
 
       - name: Upload the app
@@ -52,3 +59,27 @@ jobs:
           name: unfd-app
           path: unfd.zip
           if-no-files-found: error
+
+      # A push to main with a version that has no release yet publishes one: tag, notes and the zip.
+      - name: Publish a release when the version is new
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)"/\1/p' project.yml)
+          test -n "$version"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "Release v$version already exists."
+            exit 0
+          fi
+          cp unfd.zip "unfd-$version.zip"
+          notes="docs/releases/$version.md"
+          test -f "$notes"
+          {
+            cat "$notes"
+            echo
+            echo "SHA-256 of \`unfd-$version.zip\`:"
+            echo "\`$(shasum -a 256 "unfd-$version.zip" | cut -d' ' -f1)\`"
+          } > release-notes.md
+          gh release create "v$version" "unfd-$version.zip" \
+            --target "$GITHUB_SHA" --title "unfd $version" --notes-file release-notes.md
