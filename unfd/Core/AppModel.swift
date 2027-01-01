@@ -192,19 +192,39 @@ final class AppModel {
         arabic123Enabled = InputSources.isArabic123Enabled()
     }
 
-    func clearMemory() {
+    // What it learned: one item forgotten, or everything.
+
+    func forgetPlace(_ key: String) {
+        learner.forget(key)
+        save()
+    }
+
+    func forgetChat(_ key: String) {
+        memory[key] = nil
+        save()
+    }
+
+    func forgetWord(_ word: String, from list: PersonalWords.List) {
+        personal.remove(word, from: list)
+        personalChanged()
+    }
+
+    func clearAllLearned() {
         memory = [:]
-        save()
-    }
-
-    func clearLearned() {
         learner.clear()
-        save()
-    }
-
-    func clearPersonal() {
         personal.clear()
         personalChanged()
+        save()
+    }
+
+    /// Shows the usage log in Finder (its folder while the file does not exist yet), so he can attach it.
+    func revealUsageLog() {
+        guard let url = AppSupport.file("usage.jsonl") else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url.deletingLastPathComponent())
+        }
     }
 
     private func personalChanged() {

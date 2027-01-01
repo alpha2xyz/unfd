@@ -61,6 +61,34 @@ nonisolated struct Learner: Sendable, Codable, Equatable {
 
     mutating func clear() { corrections = [:] }
 
+    mutating func forget(_ key: String) { corrections[key] = nil }
+
+    /// One place with corrections, for the "what it learned" screen: the language of his last correction there and
+    /// how many of the last corrections in a row were that language (3 = learned).
+    struct Place: Sendable, Equatable, Identifiable {
+        var key: String
+        var lang: Lang
+        var streak: Int
+        var isLearned: Bool { streak >= Learner.needed }
+        var id: String { key }
+        /// The app's bundle ID and the field's Accessibility role, out of the key.
+        var bundleID: String { key.split(separator: "|", omittingEmptySubsequences: false).first.map(String.init) ?? key }
+        var role: String {
+            let parts = key.split(separator: "|", omittingEmptySubsequences: false)
+            return parts.count > 1 ? String(parts[1]) : ""
+        }
+    }
+
+    /// Every place that has a correction, learned ones first, then by key.
+    var places: [Place] {
+        corrections.compactMap { key, langs -> Place? in
+            guard let last = langs.last else { return nil }
+            let streak = langs.reversed().prefix { $0 == last }.count
+            return Place(key: key, lang: last, streak: min(streak, Self.needed))
+        }
+        .sorted { ($0.isLearned ? 0 : 1, $0.key) < ($1.isLearned ? 0 : 1, $1.key) }
+    }
+
     /// Places that currently have a learned language.
     var count: Int { corrections.keys.filter { learned(for: $0) != nil }.count }
 }

@@ -729,3 +729,46 @@ struct UsageLogNoteTests {
         #expect(back == event)
     }
 }
+
+/// What the "what it learned" screen shows and deletes.
+struct LearnedScreenTests {
+    @Test func placesShowProgressAndLearnedFirst() {
+        var learner = Learner()
+        learner.record(.ar, for: "a.app|AXTextArea|")
+        learner.record(.en, for: "a.app|AXTextArea|")
+        learner.record(.en, for: "a.app|AXTextArea|")
+        for _ in 0..<4 { learner.record(.ar, for: "z.app|AXTextField|") }
+        let places = learner.places
+        #expect(places.map(\.key) == ["z.app|AXTextField|", "a.app|AXTextArea|"])
+        #expect(places[0].isLearned)
+        #expect(places[0].lang == .ar)
+        #expect(places[0].streak == Learner.needed)
+        #expect(!places[1].isLearned)
+        #expect(places[1].lang == .en)
+        #expect(places[1].streak == 2)
+        #expect(places[1].bundleID == "a.app")
+        #expect(places[1].role == "AXTextArea")
+    }
+
+    @Test func forgettingAPlaceChangesTheNextDecision() {
+        var learner = Learner()
+        for _ in 0..<3 { learner.record(.ar, for: "k") }
+        #expect(learner.learned(for: "k") == .ar)
+        learner.forget("k")
+        #expect(learner.learned(for: "k") == nil)
+        #expect(learner.places.isEmpty)
+    }
+
+    @Test func removingOneWordLeavesTheOthers() {
+        var personal = PersonalWords()
+        personal.learn("ابغى", as: .ar)
+        personal.learn("otp", as: .en)
+        personal.skipForever("hgsghl")
+        personal.remove("otp", from: .en)
+        #expect(personal.en.isEmpty)
+        #expect(personal.ar == ["ابغى"])
+        personal.remove("hgsghl", from: .skip)
+        #expect(personal.skip.isEmpty)
+        #expect(!personal.skips("hgsghl"))
+    }
+}

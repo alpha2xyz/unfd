@@ -1,6 +1,193 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "أظهر الملف" : {
+      "comment" : "More page button: shows the usage log file in Finder.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أظهر الملف"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show file"
+          }
+        }
+      }
+    },
+    "أماكن" : {
+      "comment" : "Learned screen section: kinds of fields with a learned language.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أماكن"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places"
+          }
+        }
+      }
+    },
+    "اللي تعلّمته" : {
+      "comment" : "Panel row and page title: the places and words the app learned.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اللي تعلّمته"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What it learned"
+          }
+        }
+      }
+    },
+    "المزيد" : {
+      "comment" : "Panel row and page title: the settings that are set once.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المزيد"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "More"
+          }
+        }
+      }
+    },
+    "اليوم: %1$@ تصحيح · %2$@ وسط الكتابة · %3$@ تلقائي · %4$@ تراجع" : {
+      "comment" : "More page: today's counters in one line.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اليوم: %1$@ تصحيح · %2$@ وسط الكتابة · %3$@ تلقائي · %4$@ تراجع"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today: %1$@ corrections · %2$@ mid-text switches · %3$@ auto-fixes · %4$@ undone"
+          }
+        }
+      }
+    },
+    "امسح الكل" : {
+      "comment" : "Learned screen button: forget every place, word and chat.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "امسح الكل"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear all"
+          }
+        }
+      }
+    },
+    "حذف" : {
+      "comment" : "Accessibility label of the button that forgets one line on the learned screen.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete"
+          }
+        }
+      }
+    },
+    "خانة بحث" : {
+      "comment" : "Learned screen: the kind of field, a search field.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خانة بحث"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "search field"
+          }
+        }
+      }
+    },
+    "خانة قصيرة" : {
+      "comment" : "Learned screen: the kind of field, a one-line text field.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خانة قصيرة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text field"
+          }
+        }
+      }
+    },
+    "خانة نص" : {
+      "comment" : "Learned screen: the kind of field, a multi-line text area.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خانة نص"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "text area"
+          }
+        }
+      }
+    },
+    "رجوع" : {
+      "comment" : "Accessibility label of an inner page's header, which goes back to the main panel.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رجوع"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        }
+      }
+    },
     "صحّح الكلمة تلقائيًا وأنا أكتب" : {
       "comment" : "Panel switch: auto-fix words typed in the wrong layout, as he types.",
       "localizations" : {
@@ -14,6 +201,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fix words typed in the wrong layout as I type"
+          }
+        }
+      }
+    },
+    "كلمات" : {
+      "comment" : "Learned screen section: words he taught with the fix button.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كلمات"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words"
+          }
+        }
+      }
+    },
+    "كلمات ما ألمسها" : {
+      "comment" : "Learned screen section: typed words whose automatic fix he undid.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "كلمات ما ألمسها"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Words I leave alone"
+          }
+        }
+      }
+    },
+    "ما تعلّم شي للحين" : {
+      "comment" : "Learned screen, when every list is empty.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما تعلّم شي للحين"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing learned yet"
+          }
+        }
+      }
+    },
+    "محادثات واتساب" : {
+      "comment" : "Learned screen section: the language kept per WhatsApp chat.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "محادثات واتساب"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WhatsApp chats"
           }
         }
       }

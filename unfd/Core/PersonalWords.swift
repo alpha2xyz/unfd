@@ -31,6 +31,17 @@ nonisolated struct PersonalWords: Sendable, Codable, Equatable {
 
     func skips(_ typed: String) -> Bool { skip.contains(typed.lowercased()) }
 
+    enum List: Sendable { case ar, en, skip }
+
+    /// Forget one learned word or one skipped word (the delete button on the "what it learned" screen).
+    mutating func remove(_ word: String, from list: List) {
+        switch list {
+        case .ar: ar.remove(word)
+        case .en: en.remove(word)
+        case .skip: skip.remove(word)
+        }
+    }
+
     func knows(_ word: String, in lang: Lang) -> Bool {
         (lang == .ar ? ar : en).contains(word.lowercased())
     }
