@@ -26,6 +26,13 @@ The `DEVELOPER_DIR=` prefix points the build at Xcode even when the Mac's defaul
 - Test: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -scheme unfd -derivedDataPath build.noindex test`
 - Run: `open build.noindex/Build/Products/Debug/unfd.app`
 
+## The macOS permission
+
+- The app needs the permission behind `AXIsProcessTrusted()`. Up to macOS 27.2 the user sees it as **Accessibility**. From macOS 27.3 the pane called Accessibility is only for assistive apps (screen readers, voice control), and unfd sits under **Privacy & Security > System & App Protection Override**.
+- On 27.3+ the system shows no prompt. The user clicks **+**, picks unfd, then chooses between **Choose Apps** and **Override System Protections**. unfd needs the second: with Choose Apps `AXIsProcessTrusted()` can read true while key presses never reach the app.
+- The full grant makes macOS show five fixed warning rows (all data, hidden photos, browsing, control, monitoring). They are the same for every app and code cannot narrow them; there is no smaller permission for this kind of app.
+- Never tell the user to grant **Full Disk Access**: the app does not need it.
+
 ## Conventions
 
 - Colors come from named colors in the asset catalog, never hex values in code.
