@@ -35,3 +35,20 @@ jobs:
             -destination 'platform=macOS' \
             -derivedDataPath build \
             CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+
+      - name: Build the app for download
+        run: |
+          xcodebuild build \
+            -scheme unfd \
+            -configuration Release \
+            -destination 'platform=macOS' \
+            -derivedDataPath build \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+          ditto -c -k --keepParent build/Build/Products/Release/unfd.app unfd.zip
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v4
+        with:
+          name: unfd-app
+          path: unfd.zip
+          if-no-files-found: error
