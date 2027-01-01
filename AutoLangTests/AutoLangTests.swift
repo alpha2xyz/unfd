@@ -682,9 +682,9 @@ struct PersonalWordsLoopTests {
         #expect(detector(try restarted(personal)).check(typed: typed, converted: word, context: .init()) == nil)
     }
 
-    /// «حلو» on the English layout ends with "," (the key of و).
+    /// «ماك» on the English layout is "lh;": it ends with the key of ك.
     @Test func undoneWordEndingWithAPunctuationKeyStaysSkipped() throws {
-        let word = "حلو"
+        let word = "ماك"
         let typed = Self.converter.convert(word, to: .en)
         #expect(typed.last?.isLetter == false)
         var personal = PersonalWords()
