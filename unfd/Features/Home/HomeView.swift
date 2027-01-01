@@ -1,14 +1,26 @@
 import SwiftUI
 
-/// The panel that opens from the menu bar.
+/// The panel that opens from the menu bar: the few things used every day, and two doors
+/// ("what it learned" and "more") to the rest.
 struct HomeView: View {
     @Bindable var model: AppModel
     /// Debug snapshots only: show the main panel even before the permission is granted.
     var forceTrusted = false
 
+    private enum Page { case home, learned, more }
+    @State private var page = Page.home
+
     var body: some View {
         Group {
-            if model.trusted || forceTrusted { panel } else { PermissionView(model: model) }
+            if !(model.trusted || forceTrusted) {
+                PermissionView(model: model)
+            } else {
+                switch page {
+                case .home: panel
+                case .learned: LearnedView(model: model) { page = .home }
+                case .more: MoreView(model: model) { page = .home }
+                }
+            }
         }
         .padding(14)
         .onAppear { if !forceTrusted { model.refresh() } }
@@ -16,27 +28,11 @@ struct HomeView: View {
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            row(Text("تبديل اللغة تلقائياً").font(.headline), $model.enabled)
+            SwitchRow(Text("تبديل اللغة تلقائياً").font(.headline), $model.enabled)
 
             nowBox
 
-            Divider()
-            row(Text("شريط العنوان والروابط ← إنجليزي"), $model.rules.linkFields)
-            row(Text("بحث Spotlight والإعدادات ← لغة الجهاز"), $model.rules.systemFields)
-            row(Text("الخانة تأخذ لغة آخر الكلام"), $model.rules.textDecides)
-            row(Text("تذكّر لغتي لكل محادثة"), $model.rules.chatMemory)
-            row(Text("تعلّم من تصحيحاتي"), $model.rules.learn)
-            row(Text("بعد / ← إنجليزي، والمسافة ترجّع لغتك"), $model.rules.slashCommands)
-            row(Text(Self.arabic("صحّح الكلمة تلقائيًا وأنا أكتب")), $model.rules.autoFix)
-            row(Text("الأرقام دائماً 1234"), $model.westernDigits)
-            row(Text("أظهر اللغة عند المؤشر لما تتغير"), $model.showIndicator)
-            if model.westernDigits && !model.arabic123Enabled {
-                HStack {
-                    Text("لوحة Arabic – 123 غير مفعّلة").font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("فعّلها") { model.enableArabic123() }.controlSize(.small)
-                }
-            }
+            SwitchRow(Text(Panel.arabic("صحّح الكلمة تلقائيًا وأنا أكتب")), $model.rules.autoFix)
             HStack {
                 Text("زر تصليح الكلام الغلط")
                 Spacer()
@@ -45,43 +41,9 @@ struct HomeView: View {
             }
 
             Divider()
-            HStack {
-                Text("تصحيحاتك لاختيار البرنامج اليوم")
-                Spacer()
-                Text(String(model.correctionsToday)).font(.headline.monospacedDigit())
-            }
-            HStack {
-                Text("تبديل وسط الكتابة اليوم").foregroundStyle(.secondary)
-                Spacer()
-                Text(String(model.midTextToday)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            }
-            if model.rules.autoFix {
-                HStack {
-                    Text("تصحيحات تلقائية اليوم: \(String(model.autoFixesToday))").foregroundStyle(.secondary)
-                    Spacer()
-                    Text("تراجعت عنها: \(String(model.undoneFixesToday))").foregroundStyle(.secondary)
-                }
-            }
-            HStack {
-                Text("محادثات محفوظة: \(String(model.memory.count))").foregroundStyle(.secondary)
-                Spacer()
-                Button("مسح") { model.clearMemory() }.controlSize(.small).disabled(model.memory.isEmpty)
-            }
-            HStack {
-                Text("أماكن متعلَّمة: \(String(model.learner.count))").foregroundStyle(.secondary)
-                Spacer()
-                Button("مسح") { model.clearLearned() }.controlSize(.small).disabled(model.learner.count == 0)
-            }
-            if model.rules.learn {
-                HStack {
-                    Text("كلمات تعلّمتها: \(String(model.personal.count))").foregroundStyle(.secondary)
-                    Spacer()
-                    Button("مسح") { model.clearPersonal() }.controlSize(.small)
-                        .disabled(model.personal.count == 0 && model.personal.skip.isEmpty)
-                }
-            }
-            row(Text("سجّل استخدامي (بدون نص) لتحسين البرنامج"), $model.rules.usageLog)
-            row(Text("يشتغل مع تشغيل الجهاز"), Binding(get: { model.launchAtLogin }, set: { model.setLaunchAtLogin($0) }))
+            DoorRow(title: Panel.arabic("اللي تعلّمته"),
+                    detail: String(model.learner.count + model.personal.count + model.memory.count)) { page = .learned }
+            DoorRow(title: Panel.arabic("المزيد"), detail: "") { page = .more }
 
             Divider()
             Button("إنهاء unfd") { NSApplication.shared.terminate(nil) }
@@ -89,24 +51,6 @@ struct HomeView: View {
         }
         .toggleStyle(.switch)
         .controlSize(.small)
-    }
-
-    /// The panel is Arabic only today; a string that also has an English entry in the catalog is read from the
-    /// Arabic table on purpose, so one row never shows up in English on an English-language Mac.
-    private static func arabic(_ key: String) -> String {
-        guard let path = Bundle.main.path(forResource: "ar", ofType: "lproj"), let bundle = Bundle(path: path) else { return key }
-        return bundle.localizedString(forKey: key, value: key, table: nil)
-    }
-
-    /// Label on one side, switch on the other, so every switch lines up.
-    private func row(_ label: Text, _ isOn: Binding<Bool>) -> some View {
-        HStack {
-            label.accessibilityHidden(true)
-            Spacer(minLength: 8)
-            // VoiceOver reads the row's text as the switch's name.
-            Toggle("", isOn: isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                .accessibilityLabel(label)
-        }
     }
 
     private var nowBox: some View {
@@ -124,5 +68,75 @@ struct HomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(8)
         .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// Shared by the panel's pages.
+enum Panel {
+    /// The panel is Arabic only today; a string that also has an English entry in the catalog is read from the
+    /// Arabic table on purpose, so one row never shows up in English on an English-language Mac.
+    static func arabic(_ key: String) -> String {
+        guard let path = Bundle.main.path(forResource: "ar", ofType: "lproj"), let bundle = Bundle(path: path) else { return key }
+        return bundle.localizedString(forKey: key, value: key, table: nil)
+    }
+}
+
+/// Label on one side, switch on the other, so every switch lines up.
+struct SwitchRow: View {
+    let label: Text
+    @Binding var isOn: Bool
+
+    init(_ label: Text, _ isOn: Binding<Bool>) {
+        self.label = label
+        _isOn = isOn
+    }
+
+    var body: some View {
+        HStack {
+            label.accessibilityHidden(true)
+            Spacer(minLength: 8)
+            // VoiceOver reads the row's text as the switch's name.
+            Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                .accessibilityLabel(label)
+        }
+    }
+}
+
+/// A row that opens another page of the panel.
+struct DoorRow: View {
+    let title: String
+    let detail: String
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack {
+                Text(verbatim: title)
+                Spacer()
+                Text(verbatim: detail).foregroundStyle(.secondary).monospacedDigit()
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The top of an inner page: its name and the way back.
+struct PageHeader: View {
+    let title: String
+    let back: () -> Void
+
+    var body: some View {
+        Button(action: back) {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.backward").font(.caption)
+                Text(verbatim: title).font(.headline)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: Panel.arabic("رجوع")))
     }
 }

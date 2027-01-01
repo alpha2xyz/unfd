@@ -20,11 +20,12 @@
 
 - **Spotlight and System Settings follow your Mac's language.**
 - **Every other field starts in your Mac's language,** and a field you already wrote in keeps the language of its text.
-- **Learns from your corrections:** correct the language 3 times in a row in the same kind of field, and it starts there in that language by itself. It also remembers the words you fix with `⌥⇧Space`, so it knows them next time. The panel shows how many and has a button to clear them.
+- **Terminals start in English,** because commands are English; if you correct it to Arabic 3 times in a row, it learns that instead.
+- **Learns from your corrections:** correct the language 3 times in a row in the same kind of field, and it starts there in that language by itself. It also remembers the words you fix with `⌥⇧Space`, so it knows them next time. The panel's «اللي تعلّمته» page lists the places and words it learned; each one has a delete button, and one button clears them all.
 - **Memory per WhatsApp chat:** switch once by hand in a chat and it keeps that language for it.
 - **Numbers always 1234:** when it picks Arabic, it uses Apple's "Arabic – 123" layout (the same letters, with 1234567890 on the number row).
 - **Fix words as you type (off by default):** when a word you just finished was typed in the wrong layout (`hgsghl` for «السلام»), it is replaced the moment you press Space and the keyboard switches. `⌘Z` within 5 seconds puts the original back and that word is left alone from then on (for the rest of the session if "Learns from your corrections" is off). Decided with bundled Arabic and English word lists, on your Mac; never in password, link or terminal fields.
-- **Usage log (off by default):** writes the time, app and field type of each switch or fix, the language and the number of words to a file on your Mac, never the text. It is there to help improve the app and is never sent anywhere.
+- **Usage log (off by default):** writes the time, app and field type of each switch or fix, the language, the number of words, and a fixed note on why a switch was skipped or what a correction taught, to a file on your Mac, never the text. It is there to help improve the app and is never sent anywhere.
 - **Start at login.**
 
 ## How it works
@@ -36,7 +37,7 @@
   - your settings and daily counters;
   - the language per WhatsApp chat, stored with the chat's name;
   - the learned field kinds (app, field type, language);
-  - the words you fix with `⌥⇧Space` and the automatic fixes you undo (in `~/Library/Application Support/unfd/`). To stop saving them, turn off "Learns from your corrections"; to delete them, press the clear button next to the word count in the panel.
+  - the words you fix with `⌥⇧Space` and the automatic fixes you undo (in `~/Library/Application Support/unfd/`). To stop saving them, turn off "Learns from your corrections"; to delete them, open «اللي تعلّمته» in the panel and delete a word, or clear all.
 
 ## Who it is for
 

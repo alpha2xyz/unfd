@@ -6,8 +6,6 @@ import Carbon
 final class AutoFixer {
     /// Marks the events this app posts, so its own monitors ignore them.
     static let eventTag: Int64 = 0x5546_4958   // "UFIX"
-    static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
-                                         "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "com.mitchellh.ghostty"]
 
     var onFixed: (Lang) -> Void = { _ in }
     /// The language he was typing in, and the word he had typed (kept only as a skip, in memory and in his word file).
@@ -25,7 +23,8 @@ final class AutoFixer {
     private var tapSource: CFRunLoopSource?
     private var loading = false
 
-    /// Reads the bundled lists once, off the main thread (about 90k words).
+    /// Reads the bundled lists once at launch, off the main thread (about 90k words). The fix button uses them too,
+    /// so they load even while auto-fix is off; without them the words he taught would never be looked at.
     func load() {
         guard lists == nil, !loading else { return }
         loading = true
