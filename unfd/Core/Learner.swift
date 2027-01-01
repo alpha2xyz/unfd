@@ -38,6 +38,15 @@ nonisolated struct Learner: Sendable, Codable, Equatable {
         return "\(field.bundleID)|\(field.role)|\(field.subrole)"
     }
 
+    /// Why a field has no learning key, for the usage log.
+    static func whyNoKey(for field: FieldInfo) -> UsageLog.Note {
+        if field.isLinkField || field.isSystemField { return .noKeyLinkOrSystem }
+        return browsers.contains(field.bundleID) ? .noKeyBrowser : .noKeyChat
+    }
+
+    /// Why a press is a switch in the middle of text, for the usage log.
+    static func whyMidText(typedSinceFocus: Int) -> UsageLog.Note { typedSinceFocus > 0 ? .typedBefore : .fieldHasText }
+
     mutating func record(_ lang: Lang, for key: String) {
         corrections[key, default: []].append(lang)
         if corrections[key]!.count > Self.keep { corrections[key]!.removeFirst(corrections[key]!.count - Self.keep) }

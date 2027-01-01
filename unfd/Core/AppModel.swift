@@ -53,6 +53,7 @@ final class AppModel {
     @ObservationIgnored private var autoFixAllowed = false
     @ObservationIgnored private var lastField: FieldInfo?
     @ObservationIgnored private var lastWasSpotlight = false
+    @ObservationIgnored private var lastSkipLogged = ""
 
     init() {
         enabled = defaults.object(forKey: "enabled") as? Bool ?? true
@@ -80,7 +81,7 @@ final class AppModel {
             autoFixesToday = defaults.integer(forKey: "autofix.count")
             undoneFixesToday = defaults.integer(forKey: "autofix.undone")
         }
-        if rules.autoFix { autoFixer.load() }
+        autoFixer.load()   // the fix button reads the lists too, so they load even while auto-fix is off
         autoFixer.personal = personal
         autoFixer.onFixed = { [weak self] lang in
             guard let self else { return }
@@ -140,22 +141,38 @@ final class AppModel {
         #if DEBUG
         if defaults.string(forKey: "snapshotDir") != nil { return }   // snapshot runs draw only; never switch his keyboard
         #endif
-        if trusted { startWatching(); return }
-        // First run: show the system permission dialog once, without waiting for him to open the panel.
-        let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
-        if !isTestHost, !defaults.bool(forKey: "promptedOnce") {
-            defaults.set(true, forKey: "promptedOnce")
-            AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-        }
-        trustTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, AXIsProcessTrusted() else { return }
-                self.trustTimer?.invalidate()
-                self.trustTimer = nil
-                self.trusted = true
-                self.startWatching()
+        if trusted {
+            startWatching()
+        } else {
+            // First run: show the system permission dialog once, without waiting for him to open the panel.
+            let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            if !isTestHost, !defaults.bool(forKey: "promptedOnce") {
+                defaults.set(true, forKey: "promptedOnce")
+                AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
             }
         }
+        // Keeps checking for as long as the app runs: the permission can be taken away (switched off in System
+        // Settings, or a new build replaced the app) and given back later, and the app must follow both ways.
+        trustTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.trustIs(AXIsProcessTrusted()) }
+        }
+    }
+
+    private func trustIs(_ now: Bool) {
+        guard now != trusted else { return }
+        trusted = now
+        if now { startWatching() } else { stopWatching() }
+    }
+
+    /// The permission is gone: drop the watchers, so they are made fresh (and work again) when it comes back.
+    private func stopWatching() {
+        watcher.stop()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        focusIsTextEntry = false
+        autoFixAllowed = false
+        slash.reset()
+        autoFixer.fieldChanged()
     }
 
     private func startWatching() {
@@ -208,7 +225,7 @@ final class AppModel {
         currentLang = InputSources.currentLang()
         arabic123Enabled = InputSources.isArabic123Enabled()
         launchAtLogin = SMAppService.mainApp.status == .enabled
-        trusted = AXIsProcessTrusted()
+        trustIs(AXIsProcessTrusted())
     }
 
     // MARK: Focus → decision → switch
@@ -225,13 +242,16 @@ final class AppModel {
             guard field.isTextEntry else {
                 // Not a text field: a manual switch now must not be saved to the last chat.
                 await MainActor.run { [weak self] in
-                    self?.lastChatKey = nil
-                    self?.lastLearnKey = nil
-                    self?.focusIsTextEntry = false
-                    self?.slash.reset()
-                    self?.autoFixAllowed = false
-                    self?.lastWasSpotlight = false
-                    self?.autoFixer.fieldChanged()
+                    // An older read that finished late must not undo what a newer focus already set.
+                    guard let self, generation == self.readGeneration else { return }
+                    self.lastChatKey = nil
+                    self.lastLearnKey = nil
+                    self.focusIsTextEntry = false
+                    self.slash.reset()
+                    self.autoFixAllowed = false
+                    self.lastWasSpotlight = false
+                    self.autoFixer.fieldChanged()
+                    self.logSkip(.notTextField, app: bundleID, field: "\(field.role)|\(field.subrole)")
                 }
                 return
             }
@@ -269,6 +289,9 @@ final class AppModel {
         let isLink = context.field.isLinkField
         let isSystem = context.field.isSystemField
         lastChatKey = !isLink && !isSystem && context.isChat ? context.chatKey : nil   // memory is for WhatsApp chats only
+        // Another field, even in the same window (subject, then body): nothing was typed in this one yet, so a press
+        // of the language key here is a correction again.
+        if let last = lastElement, !CFEqual(last.element, element.element) { typedSinceFocus = 0 }
         lastElement = element
         // A manual switch holds for this place (this field type, this chat or window) until he moves elsewhere,
         // so a repeated focus event can never flip his choice back while he types.
@@ -276,11 +299,15 @@ final class AppModel {
         lastLearnKey = Learner.key(for: context.field, isChat: context.readsMessages)   // chats follow their messages, never learned
         if place != lastPlace { manualPlace = nil; lastPlace = place; slash.reset(); typedSinceFocus = 0; autoFixer.fieldChanged() }
         // Never in password, link and system fields, nor in terminals (Secure Keyboard Entry is checked at each word).
-        autoFixAllowed = !isLink && !isSystem && !AutoFixer.terminals.contains(context.field.bundleID)
-        if manualPlace == place || slash.isActive { return }
+        autoFixAllowed = !isLink && !isSystem && !context.field.isTerminal
+        if manualPlace == place || slash.isActive {
+            logSkip(manualPlace == place ? .heldManual : .slashActive)
+            return
+        }
         nowApp = appName
         nowPlace = isLink ? "خانة رابط" : isSystem ? "" : context.isChat ? context.chatName : ""
         guard let (lang, reason) = Decider.decide(isLinkField: isLink, isSystemField: isSystem, isChat: context.readsMessages,
+                                                  isTerminal: context.field.isTerminal,
                                                   systemLang: Lang.system(),
                                                   fieldText: fieldText,
                                                   remembered: context.isChat ? memory[context.chatKey] : nil,
@@ -289,6 +316,7 @@ final class AppModel {
                                                   lastInChatApp: context.readsMessages ? lastChatAppLang[context.field.bundleID] : nil,
                                                   rules: rules) else {
             nowLang = nil; nowReason = nil
+            logSkip(.ruleOff)
             return
         }
         if context.readsMessages, case .text = reason { lastChatAppLang[context.field.bundleID] = lang }
@@ -303,10 +331,16 @@ final class AppModel {
         nowLang = lang
         nowReason = reason
         let before = InputSources.currentLang()
-        if let kind, before != lang { log(kind, picked: lang, chosen: lang, reason: reason) }
         lastSwitchByApp = Date()
         lastSelectedByApp = lang
-        guard InputSources.select(lang, westernDigits: westernDigits) else { return }
+        guard InputSources.select(lang, westernDigits: westernDigits) else {
+            logSkip(.noLayout, picked: lang, reason: reason)
+            return
+        }
+        if let kind {
+            if before != lang { log(kind, picked: lang, chosen: lang, reason: reason) }
+            else if kind == .autoSwitch { logSkip(.alreadyRight, picked: lang, reason: reason) }
+        }
         currentLang = lang
         if showIndicator, before != lang, let element = lastElement?.element { indicator.show(lang, at: element) }
     }
@@ -367,12 +401,14 @@ final class AppModel {
         autoFixer.cursorMoved()   // keys pressed before the layout change would read wrong now
         let place = lastPlace, chatKey = lastChatKey, learnKey = lastLearnKey, typed = typedSinceFocus
         let box = lastElement
+        let readable = !(lastField?.isTerminal ?? false)   // a terminal's value is its scrollback, never empty
         // One field-value read per manual press (never per key), off the main thread.
         Task.detached(priority: .userInitiated) {
-            let value = box.flatMap { AX.value($0.element, kAXValueAttribute) as? String }
+            let value = readable ? box.flatMap { AX.value($0.element, kAXValueAttribute) as? String } : nil
             let kind = Learner.classify(typedSinceFocus: typed, fieldValue: value)
+            let why = kind == .midText ? Learner.whyMidText(typedSinceFocus: typed) : nil
             await MainActor.run { [weak self] in
-                self?.finishPress(kind, lang: lang, place: place, chatKey: chatKey, learnKey: learnKey)
+                self?.finishPress(kind, why: why, lang: lang, place: place, chatKey: chatKey, learnKey: learnKey)
             }
         }
     }
@@ -383,28 +419,60 @@ final class AppModel {
         }
     }
 
-    private func finishPress(_ kind: PressKind, lang: Lang, place: String?, chatKey: String?, learnKey: String?) {
-        guard place == lastPlace else { return }   // he moved on while the field was read
+    private func finishPress(_ kind: PressKind, why: UsageLog.Note?, lang: Lang, place: String?, chatKey: String?, learnKey: String?) {
+        guard place == lastPlace else {   // he moved on while the field was read
+            log(.correction, chosen: lang, note: .movedAway)
+            return
+        }
         bumpDay()
-        log(kind == .correction ? .correction : .midText, picked: nowLang, chosen: lang)
+        let picked = nowLang
+        var note = why
+        // Claude has no learning key (his own messages decide), so his press there is kept for the next empty chat.
+        let chatApp = learnKey == nil && chatKey == nil && lastField?.bundleID == ContextReader.claudeApp
+            && lastField?.isLinkField == false
+        if chatApp { lastChatAppLang[ContextReader.claudeApp] = lang }
         switch kind {
         case .correction:
             correctionsToday += 1
-            if rules.chatMemory, let chatKey { memory[chatKey] = lang; nowLang = lang; nowReason = .memory }
-            if rules.learn, let learnKey { learner.record(lang, for: learnKey) }
+            if let chatKey {
+                if rules.chatMemory { memory[chatKey] = lang; nowLang = lang; nowReason = .memory; note = .savedForChat }
+                else { note = .ruleOff }
+            } else if let learnKey {
+                if rules.learn {
+                    learner.record(lang, for: learnKey)
+                    note = learner.learned(for: learnKey) == lang ? .learned : .counting
+                } else { note = .learnOff }
+            } else if chatApp {
+                note = .keptForChatApp
+            } else {
+                note = lastField.map { Learner.whyNoKey(for: $0) } ?? .notTextField
+            }
         case .midText:
             midTextToday += 1
-            if lastLearnKey == nil, let id = lastField?.bundleID, id == ContextReader.claudeApp { lastChatAppLang[id] = lang }
         }
+        log(kind == .correction ? .correction : .midText, picked: picked, chosen: lang, note: note)
         save()
     }
 
     /// One usage-log line (only when his switch is on). Languages, IDs and counts, never text.
-    private func log(_ kind: UsageLog.Kind, picked: Lang? = nil, chosen: Lang? = nil, reason: Reason? = nil, words: Int? = nil) {
+    private func log(_ kind: UsageLog.Kind, picked: Lang? = nil, chosen: Lang? = nil, reason: Reason? = nil, words: Int? = nil,
+                     note: UsageLog.Note? = nil) {
         guard rules.usageLog else { return }
+        lastSkipLogged = ""
         let field = lastField.map { "\($0.role)|\($0.subrole)" } ?? ""
         UsageLog.record(kind, app: lastField?.bundleID ?? "", field: field, picked: picked, chosen: chosen,
-                        reason: reason?.logName, words: words)
+                        reason: reason?.logName, words: words, note: note)
+    }
+
+    /// A switch that did not happen, and why. The same place and reason in a row is written once, so the file stays small.
+    private func logSkip(_ note: UsageLog.Note, app: String? = nil, field: String? = nil, picked: Lang? = nil, reason: Reason? = nil) {
+        guard rules.usageLog else { return }
+        let app = app ?? lastField?.bundleID ?? ""
+        let field = field ?? lastField.map { "\($0.role)|\($0.subrole)" } ?? ""
+        let key = "\(app)|\(field)|\(note.rawValue)"
+        guard key != lastSkipLogged else { return }
+        lastSkipLogged = key
+        UsageLog.record(.skipped, app: app, field: field, picked: picked, chosen: nil, reason: reason?.logName, note: note)
     }
 
     // MARK: Saving

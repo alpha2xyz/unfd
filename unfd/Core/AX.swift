@@ -44,15 +44,24 @@ nonisolated struct FieldInfo: Sendable, Equatable {
 
     static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField"]
 
-    var isTextEntry: Bool { Self.textRoles.contains(role) || subrole == "AXSearchField" || subrole == "AXSecureTextField" }
+    /// Terminals. Their field's "text" is the whole scrollback, never what he is typing now, so it is not read;
+    /// some (kitty, Alacritty, Ghostty, WezTerm) show no text field at all, so the whole app counts as one.
+    static let terminals: Set<String> = ["com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable",
+                                         "net.kovidgoyal.kitty", "org.alacritty", "com.github.wez.wezterm", "com.mitchellh.ghostty"]
+    var isTerminal: Bool { Self.terminals.contains(bundleID) }
 
-    /// Address bars, link, email and password fields: always English.
+    var isTextEntry: Bool {
+        Self.textRoles.contains(role) || subrole == "AXSearchField" || subrole == "AXSecureTextField" || isTerminal
+    }
+
+    /// Address bars, link, email, user name and password fields: always English.
     var isLinkField: Bool {
         if subrole == "AXSecureTextField" { return true }
         if identifier == "WEB_BROWSER_ADDRESS_AND_SEARCH_FIELD" { return true }          // Safari
         let haystack = ([identifier] + labels).joined(separator: " ").lowercased()
-        let keys = ["address and search bar", "search or enter address", "search or type url", "address bar",
-                    "e-mail", "email", "url", "website", "web site", "البريد", "الإيميل", "الرابط", "عنوان الموقع"]
+        let keys = ["address and search bar", "or enter address", "search or type url", "address bar",
+                    "e-mail", "email", "url", "website", "web site", "username", "user name",
+                    "البريد", "الإيميل", "الرابط", "عنوان الموقع", "اسم المستخدم"]
         return keys.contains { haystack.contains($0) }
     }
 
@@ -88,7 +97,7 @@ nonisolated enum ContextReader {
             identifier: AX.string(element, kAXIdentifierAttribute),
             labels: [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute, kAXHelpAttribute]
                 .map { AX.string(element, $0) }.filter { !$0.isEmpty },
-            ownText: AX.string(element, kAXValueAttribute))
+            ownText: FieldInfo.terminals.contains(bundleID) ? "" : AX.string(element, kAXValueAttribute))
     }
 
     static func read(_ element: AXUIElement, bundleID: String) -> FieldContext {

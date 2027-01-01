@@ -1,6 +1,6 @@
 import Foundation
 
-/// Frequency word lists (word → rank, 0 = most common). Loaded once when auto-fix is on.
+/// Frequency word lists (word → rank, 0 = most common). Loaded once at launch.
 nonisolated struct WordLists: Sendable {
     var arabic: [String: Int]
     var english: [String: Int]
@@ -79,12 +79,14 @@ nonisolated struct AutoFixDetector: Sendable {
 
     /// `typed` is what the keys showed on screen, `converted` the same keys in the other layout.
     func check(typed: String, converted: String, context: Context, skip: Set<String> = []) -> Fix? {
-        guard !skip.contains(typed), !personal.skip.contains(typed.lowercased()) else { return nil }
+        guard !skip.contains(typed), !personal.skips(typed) else { return nil }
         // The fixed word must be letters only; the typed one may hold ";" or "," (ك and و on the English layout).
         guard let convertedStem = Self.stem(converted), let typedStem = Self.trimmed(typed) else { return nil }
         guard let target = Self.script(of: convertedStem), Self.script(of: typedStem) == target.other else { return nil }
         let length = convertedStem.count
         guard length >= 2 else { return nil }
+        // A word he taught in the language it was typed in is his word: never touched, whatever the field's language.
+        if personal.knows(typedStem, in: target.other) { return nil }
         let inContext = context.previousFixed == target || context.fieldLang == target
         // 2-letter words: too many are words in both layouts (في→td, هو→im); only context can tell.
         if length == 2, !inContext { return nil }

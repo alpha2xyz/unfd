@@ -575,3 +575,157 @@ struct UsageLogTests {
         #expect(r?.1 == .device)
     }
 }
+
+/// The whole learning path: a correction is recorded, saved, read back and changes the next decision.
+struct LearningLoopTests {
+    func field(_ bundleID: String, role: String = "AXTextArea", labels: [String] = [], ownText: String = "") -> FieldInfo {
+        FieldInfo(bundleID: bundleID, role: role, subrole: "", identifier: "", labels: labels, ownText: ownText)
+    }
+    func decide(_ learner: Learner, _ field: FieldInfo) -> (Lang, Reason)? {
+        let key = Learner.key(for: field, isChat: false)
+        return Decider.decide(isLinkField: field.isLinkField, isSystemField: field.isSystemField, isTerminal: field.isTerminal,
+                              systemLang: .en, remembered: nil, learned: key.flatMap { learner.learned(for: $0) },
+                              detected: nil, rules: Rules())
+    }
+
+    @Test func threeCorrectionsChangeTheNextDecision() throws {
+        let notes = field("com.apple.Notes")
+        let key = try #require(Learner.key(for: notes, isChat: false))
+        var learner = Learner()
+        #expect(decide(learner, notes)! == (.en, .device))
+        learner.record(.ar, for: key)
+        learner.record(.ar, for: key)
+        #expect(decide(learner, notes)! == (.en, .device))   // two are not enough yet
+        learner.record(.ar, for: key)
+        #expect(decide(learner, notes)! == (.ar, .learned))
+    }
+
+    @Test func learnedPlaceSurvivesARestart() throws {
+        let notes = field("com.apple.Notes")
+        let key = try #require(Learner.key(for: notes, isChat: false))
+        var learner = Learner()
+        for _ in 0..<3 { learner.record(.ar, for: key) }
+        // What the app saves on quit and reads on launch.
+        let restarted = try JSONDecoder().decode(Learner.self, from: JSONEncoder().encode(learner))
+        #expect(decide(restarted, notes)! == (.ar, .learned))
+    }
+
+    @Test func learningOffIgnoresWhatWasLearned() {
+        var rules = Rules(); rules.learn = false
+        #expect(Decider.decide(isLinkField: false, remembered: nil, learned: .ar, detected: nil, rules: rules)! == (.en, .device))
+    }
+
+    @Test func terminalStartsEnglishAndCanBeTaughtArabic() throws {
+        let terminal = field("com.apple.Terminal")
+        #expect(terminal.isTerminal)
+        let base = Decider.decide(isLinkField: false, isTerminal: true, systemLang: .ar, remembered: nil, detected: nil, rules: Rules())
+        #expect(base! == (.en, .terminal))
+        let key = try #require(Learner.key(for: terminal, isChat: false))
+        var learner = Learner()
+        for _ in 0..<3 { learner.record(.ar, for: key) }
+        #expect(decide(learner, terminal)! == (.ar, .learned))
+    }
+
+    @Test func terminalWithoutATextFieldStillCounts() {
+        #expect(field("net.kovidgoyal.kitty", role: "AXApplication").isTextEntry)
+        #expect(field("net.kovidgoyal.kitty", role: "").isTextEntry)
+        #expect(!field("com.apple.Notes", role: "AXButton").isTextEntry)
+    }
+
+    @Test func whyACorrectionHasNoKey() {
+        #expect(Learner.whyNoKey(for: field("com.google.Chrome")) == .noKeyBrowser)
+        #expect(Learner.whyNoKey(for: field("com.apple.Notes", labels: ["Email"])) == .noKeyLinkOrSystem)
+        #expect(Learner.whyNoKey(for: field("com.apple.systempreferences")) == .noKeyLinkOrSystem)
+        #expect(Learner.whyNoKey(for: field("net.whatsapp.WhatsApp")) == .noKeyChat)
+        #expect(Learner.whyMidText(typedSinceFocus: 3) == .typedBefore)
+        #expect(Learner.whyMidText(typedSinceFocus: 0) == .fieldHasText)
+    }
+
+    @Test func userNameAndFirefoxAddressBarAreLinkFields() {
+        #expect(field("x", role: "AXTextField", labels: ["Username"]).isLinkField)
+        #expect(field("x", role: "AXTextField", labels: ["اسم المستخدم"]).isLinkField)
+        #expect(field("org.mozilla.firefox", role: "AXTextField", labels: ["Search with Google or enter address"]).isLinkField)
+        #expect(!field("x", role: "AXTextField", labels: ["Enter address line 1"]).isLinkField)
+    }
+}
+
+/// His own words: what the fix button and ⌘Z teach must change the next automatic fix, also after a restart.
+struct PersonalWordsLoopTests {
+    static let converter = LayoutConverter()!
+    var lists: WordLists { WordLists(arabic: WordLists.parse("لا\nمن\nفي"), english: WordLists.parse("you\nthe\nhello")) }
+    func detector(_ personal: PersonalWords) -> AutoFixDetector {
+        AutoFixDetector(words: lists, personal: personal, spelledArabic: { _ in false }, spelledEnglish: { _ in false })
+    }
+    func restarted(_ personal: PersonalWords) throws -> PersonalWords {
+        try JSONDecoder().decode(PersonalWords.self, from: JSONEncoder().encode(personal))
+    }
+
+    @Test func learnedWordIsFixedAfterARestart() throws {
+        let word = "ابغى"
+        let typed = Self.converter.convert(word, to: .en)
+        #expect(detector(.init()).check(typed: typed, converted: word, context: .init()) == nil)
+        var personal = PersonalWords()
+        personal.learn(word, as: .ar)   // what the fix button does
+        #expect(detector(try restarted(personal)).check(typed: typed, converted: word, context: .init()) == .init(text: word, lang: .ar))
+    }
+
+    /// «كتاب» on the English layout starts with ";" (the key of ك). 0.5.1 saved the skip without it, so after a
+    /// restart the word was fixed again.
+    @Test func undoneWordStartingWithAPunctuationKeyStaysSkippedAfterARestart() throws {
+        let word = "كتاب"
+        let typed = Self.converter.convert(word, to: .en)
+        #expect(typed.first?.isLetter == false)
+        var personal = PersonalWords()
+        personal.learn(word, as: .ar)
+        #expect(detector(personal).check(typed: typed, converted: word, context: .init()) != nil)
+        personal.skipForever(typed)   // what ⌘Z does
+        #expect(detector(try restarted(personal)).check(typed: typed, converted: word, context: .init()) == nil)
+    }
+
+    /// «حلو» on the English layout ends with "," (the key of و).
+    @Test func undoneWordEndingWithAPunctuationKeyStaysSkipped() throws {
+        let word = "حلو"
+        let typed = Self.converter.convert(word, to: .en)
+        #expect(typed.last?.isLetter == false)
+        var personal = PersonalWords()
+        personal.learn(word, as: .ar)
+        #expect(detector(personal).check(typed: typed, converted: word, context: .init()) != nil)
+        personal.skipForever(typed)
+        #expect(detector(try restarted(personal)).check(typed: typed, converted: word, context: .init()) == nil)
+    }
+
+    /// "gh" types «لا». In an Arabic field it is fixed, until he teaches "gh" as an English word of his.
+    @Test func wordTaughtAsTypedIsNeverFixed() {
+        let context = AutoFixDetector.Context(fieldLang: .ar)
+        #expect(detector(.init()).check(typed: "gh", converted: "لا", context: context) == .init(text: "لا", lang: .ar))
+        var personal = PersonalWords()
+        personal.learn("gh", as: .en)
+        #expect(detector(personal).check(typed: "gh", converted: "لا", context: context) == nil)
+    }
+
+    @Test func skipNeedsTwoLetters() {
+        var personal = PersonalWords()
+        personal.skipForever(";")
+        personal.skipForever("a,")
+        #expect(personal.skip.isEmpty)
+        personal.skipForever("AB")
+        #expect(personal.skips("ab"))
+    }
+}
+
+struct UsageLogNoteTests {
+    @Test func noteIsAFixedName() throws {
+        let event = UsageLog.Event(t: "x", kind: .skipped, app: "com.mitchellh.ghostty", field: "AXGroup|", note: .notTextField)
+        let line = try #require(UsageLog.encode(event))
+        let object = try #require(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(Set(object.keys) == ["t", "kind", "app", "field", "note"])
+        #expect(object["note"] as? String == "notTextField")
+        #expect(object["kind"] as? String == "skipped")
+    }
+    @Test func correctionLineSaysWhatItTaught() throws {
+        let event = UsageLog.Event(t: "x", kind: .correction, app: "com.google.Chrome", field: "AXTextArea|", picked: .en,
+                                   chosen: .ar, note: .noKeyBrowser)
+        let back = try JSONDecoder().decode(UsageLog.Event.self, from: Data(try #require(UsageLog.encode(event)).utf8))
+        #expect(back == event)
+    }
+}

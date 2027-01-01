@@ -85,8 +85,11 @@ final class FocusWatcher {
         if let spotlight = spotlightFocus() {
             target = spotlight
         } else {
-            guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid(),
-                  let element = AX.focusedElement(pid: app.processIdentifier) else { return }
+            guard let app = NSWorkspace.shared.frontmostApplication, app.processIdentifier != getpid() else { return }
+            // A terminal that reports no focused element (no Accessibility tree) still is a place to type: use the app itself.
+            let isTerminal = FieldInfo.terminals.contains(app.bundleIdentifier ?? "")
+            guard let element = AX.focusedElement(pid: app.processIdentifier)
+                    ?? (isTerminal ? AXUIElementCreateApplication(app.processIdentifier) : nil) else { return }
             target = (element, app)
         }
         let (element, app) = target

@@ -22,10 +22,14 @@ nonisolated struct PersonalWords: Sendable, Codable, Equatable {
         if lang == .ar { ar.insert(word) } else { en.insert(word) }
     }
 
+    /// Kept exactly as typed (lowercased): in «;jhf» the ";" is the key of ك, so trimming it would save another word.
     mutating func skipForever(_ typed: String) {
-        guard let word = Self.normalized(typed) else { return }
+        let word = typed.lowercased()
+        guard word.filter(\.isLetter).count >= 2 else { return }
         skip.insert(word)
     }
+
+    func skips(_ typed: String) -> Bool { skip.contains(typed.lowercased()) }
 
     func knows(_ word: String, in lang: Lang) -> Bool {
         (lang == .ar ? ar : en).contains(word.lowercased())
