@@ -26,6 +26,11 @@ The `DEVELOPER_DIR=` prefix points the build at Xcode even when the Mac's defaul
 - Test: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -scheme unfd -derivedDataPath build.noindex test`
 - Run: `open build.noindex/Build/Products/Debug/unfd.app`
 
+## Releases
+
+- A release is published by CI, not by hand. Raise `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` in `project.yml`, add `docs/releases/<version>.md` (the release notes), and update the zip name in the README. When that reaches `main`, CI builds the universal app and creates the tag `v<version>` and the release with `unfd-<version>.zip`.
+- `install.sh` installs or updates from the latest release with one Terminal line. It must stay safe to run twice.
+
 ## The macOS permission
 
 - The app needs the permission behind `AXIsProcessTrusted()`. Up to macOS 27.2 the user sees it as **Accessibility**. From macOS 27.3 the pane called Accessibility is only for assistive apps (screen readers, voice control), and unfd sits under **Privacy & Security > System & App Protection Override**.
