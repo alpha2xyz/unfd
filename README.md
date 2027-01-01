@@ -31,7 +31,7 @@
 ## How it works
 
 - It runs in the menu bar only, with no windows. The menu bar shows **ع** or **EN**.
-- It needs one permission, **Accessibility**, to know what kind of field you are in (an address bar, a search field, a chat).
+- It needs one permission to know what kind of field you are in (an address bar, a search field, a chat). macOS calls it **Accessibility** up to 27.2 and **System & App Protection Override** from 27.3.
 - Everything stays on your Mac. The app makes no network connections.
 - It does not record what you type. What it saves, only on your Mac:
   - your settings and daily counters;
@@ -55,13 +55,15 @@ Anyone who types both Arabic and English on a Mac and is tired of the language k
 3. Open it. The app is not notarized by Apple, so macOS blocks the first launch. You do this once:
    - macOS 15 or later: click **Done**, then go to System Settings > Privacy & Security, scroll down and click **Open Anyway** next to the unfd message, then confirm.
    - macOS 14: right-click the app, choose **Open**, then **Open** again.
-4. Click the **ع / EN** item in the menu bar and press the button that opens System Settings. Turn on unfd under Privacy & Security > Accessibility.
+4. Click the **ع / EN** item in the menu bar and press the button that opens System Settings.
+   - macOS 27.3 or later: under Privacy & Security > System & App Protection Override, click **+**, pick unfd, choose **Override System Protections** and confirm the five items. Do not pick **Choose Apps**: with it, key presses never reach unfd. The five items are general text macOS shows for any app with this permission; unfd makes no network connections and does not touch your messages, photos or browser.
+   - macOS 27.2 or earlier: turn on unfd under Privacy & Security > Accessibility.
 
 Prefer Terminal? After step 2, `xattr -dr com.apple.quarantine /Applications/unfd.app` skips step 3.
 
 ## Known issues
 
-- The app is signed ad hoc, so after installing a new build, remove unfd from the Accessibility list with «−» and add it again.
+- The app is signed ad hoc, so after installing a new build, remove unfd from the permission list (Accessibility, or System & App Protection Override on macOS 27.3 and later) with «−» and add it again.
 - Apps that hide their text from Accessibility fall back to your Mac's language and what the app learned.
 - Slash commands do not work where macOS hides key presses from other apps: password fields, and Terminal with Secure Keyboard Entry on.
 - On a full menu bar, macOS can hide the ع / EN item behind its « overflow.

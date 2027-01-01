@@ -35,6 +35,23 @@
         }
       }
     },
+    "البنود الخمسة نص عام يعرضه macOS لأي تطبيق يأخذ هذا الإذن. unfd ما يتصل بالإنترنت وما يلمس رسائلك ولا صورك ولا متصفحك." : {
+      "comment" : "Permission screen reassurance on macOS 27.3 and later.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "البنود الخمسة نص عام يعرضه macOS لأي تطبيق يأخذ هذا الإذن. unfd ما يتصل بالإنترنت وما يلمس رسائلك ولا صورك ولا متصفحك."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The five items are general text macOS shows for any app that gets this permission. unfd makes no network connections and never touches your messages, photos or browser."
+          }
+        }
+      }
+    },
     "اللي تعلّمته" : {
       "comment" : "Panel row and page title: the places and words the app learned.",
       "localizations" : {
@@ -205,6 +222,23 @@
         }
       }
     },
+    "في الإعدادات: اضغط «+» واختر unfd، ثم اختر Override System Protections ووافق على البنود الخمسة." : {
+      "comment" : "Permission screen steps on macOS 27.3 and later. Button names stay in English as macOS shows them.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "في الإعدادات: اضغط «+» واختر unfd، ثم اختر Override System Protections ووافق على البنود الخمسة."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In Settings: click “+” and pick unfd, then choose Override System Protections and confirm the five items."
+          }
+        }
+      }
+    },
     "كلمات" : {
       "comment" : "Learned screen section: words he taught with the fix button.",
       "localizations" : {
@@ -239,6 +273,23 @@
         }
       }
     },
+    "لا تختر Choose Apps: معها ما توصل المفاتيح لـ unfd وما يشتغل." : {
+      "comment" : "Permission screen warning on macOS 27.3 and later.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا تختر Choose Apps: معها ما توصل المفاتيح لـ unfd وما يشتغل."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do not pick Choose Apps: with it, key presses never reach unfd and it does not work."
+          }
+        }
+      }
+    },
     "ما تعلّم شي للحين" : {
       "comment" : "Learned screen, when every list is empty.",
       "localizations" : {
@@ -269,6 +320,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "WhatsApp chats"
+          }
+        }
+      }
+    },
+    "يحتاج unfd إذن «System & App Protection Override» مرة وحدة" : {
+      "comment" : "Permission screen title on macOS 27.3 and later, where the old Accessibility permission has this name.",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحتاج unfd إذن «System & App Protection Override» مرة وحدة"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "unfd needs the “System & App Protection Override” permission, once"
           }
         }
       }
