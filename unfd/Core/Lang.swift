@@ -24,6 +24,7 @@ nonisolated enum Reason: Sendable, Equatable {
     case slash
     case autoFix
     case undoFix
+    case terminal
     case device
 
     /// Stable name for the usage log.
@@ -38,6 +39,7 @@ nonisolated enum Reason: Sendable, Equatable {
         case .slash: "slash"
         case .autoFix: "autoFix"
         case .undoFix: "undoFix"
+        case .terminal: "terminal"
         case .device: "device"
         }
     }
@@ -54,6 +56,7 @@ nonisolated enum Reason: Sendable, Equatable {
         case .slash: "أمر يبدأ بـ /"
         case .autoFix: "صحّحت الكلمة تلقائيًا"
         case .undoFix: "تراجعت عن التصحيح التلقائي"
+        case .terminal: "تيرمنال، الأوامر بالإنجليزي"
         case .device: "لغة الجهاز، الأساس لأي خانة"
         }
     }
@@ -73,9 +76,10 @@ nonisolated struct Rules: Sendable, Equatable {
 
 /// One place for the precedence: link field > system field (Spotlight, System Settings) > the field's own text
 /// (what he already wrote there) > per-chat memory > learned from his corrections > last chat messages (WhatsApp chat, his own messages in Claude)
-/// > the Mac's language, the base for every other field.
+/// > English in a terminal (commands; his corrections can teach it Arabic) > the Mac's language, the base for every other field.
 nonisolated enum Decider {
-    static func decide(isLinkField: Bool, isSystemField: Bool = false, isChat: Bool = false, systemLang: Lang = .en,
+    static func decide(isLinkField: Bool, isSystemField: Bool = false, isChat: Bool = false, isTerminal: Bool = false,
+                       systemLang: Lang = .en,
                        fieldText: Lang? = nil, remembered: Lang?, learned: Lang? = nil, detected: Lang?,
                        lastInChatApp: Lang? = nil, rules: Rules) -> (Lang, Reason)? {
         if rules.linkFields, isLinkField { return (.en, .linkField) }
@@ -87,6 +91,7 @@ nonisolated enum Decider {
         if isChat, rules.textDecides, let detected { return (detected, .text(detected)) }
         // A chat app whose messages cannot be read (empty new chat, after sending): keep the language he last wrote there.
         if isChat, rules.textDecides, let lastInChatApp { return (lastInChatApp, .text(lastInChatApp)) }
+        if isTerminal { return (.en, .terminal) }
         return (systemLang, .device)
     }
 }
